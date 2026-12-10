@@ -35,3 +35,7 @@ pnpm-debug.log*
 # System
 .DS_Store
 Thumbs.db
+
+LEGAL_MIND_AI_ROADMAP.md
+PROJECT_PROGRESS_LOG.md
+PROJECT_PROGRESS_LOG.html

@@ -32,37 +32,65 @@ export class EmbeddingService {
     }
 
     if (this.apiKey) {
-      try {
-        const response = await fetch(this.apiUrl, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${this.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: this.model,
-            input: cleanText,
-          }),
-        });
+      const maxAttempts = 5;
+      let lastStatus = 0;
+      let lastError: unknown = null;
 
-        if (response.ok) {
-          const json = await response.json();
-          if (json?.data?.[0]?.embedding) {
-            const vector = json.data[0].embedding;
-            if (Array.isArray(vector) && vector.length === 1536) return vector;
-            if (options.requireProvider) {
-              throw new Error(`Embedding provider returned an invalid vector dimension: ${vector?.length ?? "unknown"}`);
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const response = await fetch(this.apiUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${this.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: this.model,
+              input: cleanText,
+            }),
+          });
+
+          if (response.ok) {
+            const json = await response.json();
+            if (json?.data?.[0]?.embedding) {
+              const vector = json.data[0].embedding;
+              if (Array.isArray(vector) && vector.length === 1536) return vector;
+              if (options.requireProvider) {
+                throw new Error(`Embedding provider returned an invalid vector dimension: ${vector?.length ?? "unknown"}`);
+              }
             }
+          } else {
+            lastStatus = response.status;
+            const retryable = [429, 500, 502, 503, 504].includes(response.status);
+            if (retryable && attempt < maxAttempts) {
+              const delayMs = 1000 * attempt;
+              console.warn(`Embedding API returned ${response.status}; retrying (${attempt}/${maxAttempts}) in ${delayMs}ms...`);
+              await new Promise((r) => setTimeout(r, delayMs));
+              continue;
+            }
+            if (options.requireProvider) {
+              throw new Error(`Embedding API returned status ${response.status}.`);
+            }
+            console.warn(`Embedding API returned status ${response.status}. Using fallback embedding.`);
+            break;
           }
-        } else {
-          if (options.requireProvider) {
-            throw new Error(`Embedding API returned status ${response.status}.`);
+        } catch (err) {
+          lastError = err;
+          if (attempt < maxAttempts && !(err instanceof Error && err.message.startsWith("Embedding API returned status"))) {
+            const delayMs = 1000 * attempt;
+            console.warn(`Embedding API network error; retrying (${attempt}/${maxAttempts}) in ${delayMs}ms...`);
+            await new Promise((r) => setTimeout(r, delayMs));
+            continue;
           }
-          console.warn(`Embedding API returned status ${response.status}. Using fallback embedding.`);
+          if (options.requireProvider) throw err;
+          console.warn("Embedding API network error. Using fallback embedding:", err);
+          break;
         }
-      } catch (err) {
-        if (options.requireProvider) throw err;
-        console.warn("Embedding API network error. Using fallback embedding:", err);
+      }
+
+      if (options.requireProvider) {
+        if (lastError) throw lastError;
+        throw new Error(`Embedding API returned status ${lastStatus}.`);
       }
     }
 
@@ -75,13 +103,66 @@ export class EmbeddingService {
   }
 
   /**
-   * Generates embeddings in batch
+   * Generates embeddings in batch (up to 64 texts per API call)
    */
-  async generateBatchEmbeddings(texts: string[]): Promise<number[][]> {
+  async generateBatchEmbeddings(
+    texts: string[],
+    options: { requireProvider?: boolean; batchSize?: number } = {}
+  ): Promise<number[][]> {
+    if (texts.length === 0) return [];
+    const batchSize = options.batchSize ?? 64;
+
+    if (options.requireProvider && !this.apiKey) {
+      throw new Error("A real embedding API key is required for RAG ingestion.");
+    }
+
+    const cleanTexts = texts.map((t) => t.replace(/\n+/g, " ").trim());
+
+    if (!this.apiKey) {
+      return cleanTexts.map((t) => this.generateDeterministicVector(t, 1536));
+    }
+
     const results: number[][] = [];
-    for (const text of texts) {
-      const emb = await this.generateEmbedding(text);
-      results.push(emb);
+    for (let i = 0; i < cleanTexts.length; i += batchSize) {
+      const batch = cleanTexts.slice(i, i + batchSize);
+      try {
+        const response = await fetch(this.apiUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: this.model,
+            input: batch,
+          }),
+        });
+
+        if (response.ok) {
+          const json = await response.json();
+          const data: Array<{ index: number; embedding: number[] }> = json?.data ?? [];
+          if (data.length === batch.length) {
+            data.sort((a, b) => a.index - b.index);
+            for (const item of data) {
+              if (!Array.isArray(item.embedding) || item.embedding.length !== 1536) {
+                throw new Error(`Embedding provider returned an invalid vector dimension: ${item.embedding?.length ?? "unknown"}`);
+              }
+              results.push(item.embedding);
+            }
+            continue;
+          }
+        }
+
+        // Fallback to single calls for this batch if provider rejects array input
+        for (const text of batch) {
+          results.push(await this.generateEmbedding(text, options));
+        }
+      } catch (err) {
+        if (options.requireProvider) throw err;
+        for (const text of batch) {
+          results.push(this.generateDeterministicVector(text, 1536));
+        }
+      }
     }
     return results;
   }

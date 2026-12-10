@@ -15,6 +15,7 @@
     "typecheck": "turbo typecheck",
     "db:migrate": "pnpm --filter=@legal-mind/db migrate",
     "rag:ingest": "node scripts/rag-ingest.mjs",
+    "rag:sync-sheet": "pnpm --filter @legal-mind/db sync-sheet",
     "rag:test": "bun --env-file .env scripts/test-rag-retrieval.ts"
   },
   "devDependencies": {

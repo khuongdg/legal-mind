@@ -120,15 +120,15 @@ export const ContractReviewView: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6 py-4 px-2 sm:px-4">
       {/* Top Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-5 shadow-2xs">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <FileText className="h-5 w-5 text-amber-400" />
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <FileText className="h-5 w-5 text-slate-700 dark:text-slate-300" />
             Rà Soát & Kiểm Tra Rủi Ro Hợp Đồng (Contract Review & Redlining)
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-500 mt-1">
             Bóc tách điều khoản, phát hiện bẫy pháp lý, và tự động đề xuất phương án sửa đổi (Track Changes).
           </p>
         </div>
@@ -138,7 +138,7 @@ export const ContractReviewView: React.FC = () => {
               setContractText(SAMPLE_CONTRACT_PENALTY);
               setContractType("COMMERCIAL");
             }}
-            className="rounded-lg border border-slate-800 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:border-amber-500/40"
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
           >
             Mẫu HĐ Thương mại
           </button>
@@ -147,7 +147,7 @@ export const ContractReviewView: React.FC = () => {
               setContractText(SAMPLE_CONTRACT_LOAN);
               setContractType("LOAN");
             }}
-            className="rounded-lg border border-slate-800 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:border-amber-500/40"
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
           >
             Mẫu HĐ Vay nợ
           </button>
@@ -158,23 +158,23 @@ export const ContractReviewView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Input Contract */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
             <span>Văn bản hợp đồng đầu vào:</span>
-            <span className="text-slate-500">{contractText.length} ký tự</span>
+            <span className="text-slate-400">{contractText.length} ký tự</span>
           </div>
-          <div className="relative rounded-2xl border border-slate-800 bg-slate-900 p-3 shadow-inner">
+          <div className="relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-2xs">
             <textarea
               value={contractText}
               onChange={(e) => setContractText(e.target.value)}
-              rows={16}
-              className="w-full resize-none bg-transparent font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none"
+              rows={15}
+              className="w-full resize-none bg-transparent font-mono text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none"
               placeholder="Dán nội dung hợp đồng hoặc các điều khoản cần rà soát vào đây..."
             />
           </div>
           <button
             onClick={handleAnalyze}
             disabled={isLoading || !contractText.trim()}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 py-3 text-xs font-bold text-slate-950 hover:brightness-110 disabled:opacity-50 transition-all shadow-lg"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-white py-3 text-xs font-bold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 disabled:opacity-50 transition-all shadow-xs"
           >
             {isLoading ? (
               <>
@@ -193,23 +193,23 @@ export const ContractReviewView: React.FC = () => {
         {/* Right Column: Review Results */}
         <div className="lg:col-span-7 space-y-4">
           {!reviewResult ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-12 text-center h-[420px]">
-              <FileText className="h-12 w-12 text-slate-700 mb-3" />
-              <h3 className="text-sm font-semibold text-slate-400">Chưa có kết quả phân tích</h3>
-              <p className="text-xs text-slate-600 mt-1 max-w-sm">
-                Nhấn nút "Bắt đầu Rà soát" để hệ thống tự động bóc tách từng điều khoản và đối chiếu với quy định luật hiện hành.
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 p-12 text-center h-[420px]">
+              <FileText className="h-12 w-12 text-slate-300 dark:text-slate-700 mb-3" />
+              <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-400">Chưa có kết quả phân tích</h3>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                Nhấn nút &ldquo;Bắt đầu Rà soát&rdquo; để hệ thống tự động bóc tách từng điều khoản và đối chiếu với quy định luật hiện hành.
               </p>
             </div>
           ) : (
             <div className="space-y-4 animate-in fade-in duration-300">
               {/* Score card */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                       Điểm đánh giá rủi ro
                     </span>
-                    <h3 className="text-base font-bold text-white mt-0.5">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
                       {reviewResult.contractTitle}
                     </h3>
                   </div>
@@ -217,10 +217,10 @@ export const ContractReviewView: React.FC = () => {
                     <div
                       className={`flex h-12 w-12 items-center justify-center rounded-2xl font-black text-lg border ${
                         reviewResult.overallRiskScore > 60
-                          ? "bg-rose-500/10 text-rose-400 border-rose-500/30"
+                          ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60"
                           : reviewResult.overallRiskScore > 30
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                          : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          ? "bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/60"
+                          : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60"
                       }`}
                     >
                       {reviewResult.overallRiskScore}
@@ -228,21 +228,21 @@ export const ContractReviewView: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="mt-3 text-xs text-slate-300 leading-relaxed border-t border-slate-800 pt-3">
+                <p className="mt-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3">
                   {reviewResult.summaryConclusion}
                 </p>
 
                 {/* Counter pills */}
                 <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2.5 py-1 font-semibold text-rose-400 border border-rose-500/20">
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-rose-50 dark:bg-rose-950/30 px-2.5 py-1 font-semibold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
                     <AlertOctagon className="h-3.5 w-3.5" />
                     {reviewResult.criticalClausesCount} Rủi ro Nghiêm trọng
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-400 border border-amber-500/20">
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 font-semibold text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     {reviewResult.highRiskClausesCount} Rủi ro Cao
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-400 border border-emerald-500/20">
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-1 font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {reviewResult.clauses.filter((c) => c.riskLevel === "SAFE").length} Điều khoản An toàn
                   </span>
@@ -251,12 +251,12 @@ export const ContractReviewView: React.FC = () => {
 
               {/* Missing Clauses Recommendation */}
               {reviewResult.missingEssentialClauses.length > 0 && (
-                <div className="rounded-2xl border border-amber-500/20 bg-amber-950/20 p-4">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-400 mb-2">
+                <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-400 mb-2">
                     <AlertTriangle className="h-4 w-4" />
                     Điều khoản bắt buộc bị thiếu cần bổ sung:
                   </div>
-                  <ul className="space-y-1 text-xs text-amber-200/80">
+                  <ul className="space-y-1 text-xs text-amber-900/80 dark:text-amber-200/80">
                     {reviewResult.missingEssentialClauses.map((item, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
                         <span>•</span>
@@ -269,42 +269,42 @@ export const ContractReviewView: React.FC = () => {
 
               {/* Detailed Clauses List */}
               <div className="space-y-3">
-                <div className="text-xs font-bold text-slate-300">Chi tiết rà soát từng điều khoản:</div>
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-300">Chi tiết rà soát từng điều khoản:</div>
                 {reviewResult.clauses.map((clause, idx) => (
                   <div
                     key={idx}
-                    className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3"
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-2xs"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-mono font-bold text-slate-400">
                           {clause.clauseIndex}
                         </span>
-                        <h4 className="text-xs font-bold text-white">{clause.title}</h4>
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-white">{clause.title}</h4>
                       </div>
                       <span
                         className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                           clause.riskLevel === "CRITICAL"
-                            ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                            ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
                             : clause.riskLevel === "HIGH"
-                            ? "bg-orange-500/20 text-orange-300 border border-orange-500/30"
-                            : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-300 border border-orange-200 dark:border-orange-800"
+                            : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                         }`}
                       >
                         {clause.riskLevel}
                       </span>
                     </div>
 
-                    <div className="text-xs text-slate-300 font-medium">
+                    <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
                       ⚠️ {clause.riskTitle}
                     </div>
 
-                    <div className="text-xs text-slate-400 leading-relaxed">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                       {clause.riskExplanation}
                     </div>
 
                     {clause.legalBasis && (
-                      <div className="rounded-lg bg-slate-950/60 p-2.5 text-xs border border-slate-800 text-amber-300 flex items-center justify-between">
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 p-2.5 text-xs border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-between">
                         <span>⚖️ Căn cứ: <strong>{clause.legalBasis.lawName} ({clause.legalBasis.article})</strong></span>
                         <span className="text-slate-400 text-[11px]">{clause.legalBasis.note}</span>
                       </div>
@@ -312,19 +312,19 @@ export const ContractReviewView: React.FC = () => {
 
                     {/* Redline diff view */}
                     {clause.redline && (
-                      <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-2">
-                        <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                      <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/80 p-3 space-y-2">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Đề xuất sửa đổi (Visual Redline):
                         </div>
                         <div className="space-y-1 font-mono text-xs">
-                          <div className="rounded bg-rose-500/10 text-rose-300 p-2 border border-rose-500/20 line-through">
+                          <div className="rounded bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 p-2 border border-rose-200 dark:border-rose-800/40 line-through">
                             - {clause.redline.originalSnippet}
                           </div>
-                          <div className="rounded bg-emerald-500/10 text-emerald-300 p-2 border border-emerald-500/20 font-semibold">
+                          <div className="rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 p-2 border border-emerald-200 dark:border-emerald-800/40 font-semibold">
                             + {clause.redline.proposedText}
                           </div>
                         </div>
-                        <div className="text-[11px] text-slate-400 italic">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 italic">
                           💡 Lý do: {clause.redline.justification}
                         </div>
                       </div>

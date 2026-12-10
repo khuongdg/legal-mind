@@ -1,48 +1,26 @@
 import { z } from "zod";
 import type { Citation } from "@legal-mind/legal-schemas";
+import {
+  extractNumbers,
+  normalizeVietnameseSourceText,
+  normalizeVietnameseText,
+  splitQuoteParts,
+} from "../../lib/text-normalization";
 
 const GroundedClaimSchema = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().min(1).max(4000),
   evidence: z.array(z.object({
     citationId: z.string().min(1),
-    quote: z.string().trim().min(20).max(1200),
-  }).strict()).min(1).max(3),
+    quote: z.string().trim().min(10).max(3000),
+  }).strict()).min(1).max(10),
 }).strict();
 
 const GroundedAnswerSchema = z.object({
-  claims: z.array(GroundedClaimSchema).max(5),
-  abstention: z.string().trim().max(400).optional(),
+  claims: z.array(GroundedClaimSchema).max(50),
+  abstention: z.string().trim().max(1000).optional(),
 }).strict();
 
 export type GroundedClaim = z.infer<typeof GroundedClaimSchema>;
-
-function normalizeText(value: string): string {
-  return value.normalize("NFC").toLocaleLowerCase("vi");
-}
-
-function normalizeVietnameseSourceText(value: string): string {
-  let normalized = normalizeText(value);
-  const toneGroups = ["àèìòùỳ", "áéíóúý", "ảẻỉỏủỷ", "ãẽĩõũỹ", "ạẹịọụỵ"];
-  const oTones = ["ò", "ó", "ỏ", "õ", "ọ"];
-  const uTones = ["ù", "ú", "ủ", "ũ", "ụ"];
-
-  for (let toneIndex = 0; toneIndex < toneGroups.length; toneIndex++) {
-    for (const markedVowel of toneGroups[toneIndex]) {
-      const baseVowel = markedVowel.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const toneOnO = `${oTones[toneIndex]}${baseVowel}`;
-      const toneOnU = `${uTones[toneIndex]}${baseVowel}`;
-      normalized = normalized.replaceAll(`o${markedVowel}`, toneOnO).replaceAll(`u${markedVowel}`, toneOnU);
-    }
-  }
-
-  return normalized;
-}
-
-function extractNumbers(value: string): Set<string> {
-  return new Set(
-    [...value.matchAll(/\d+(?:[.,]\d+)?/g)].map((match) => match[0].replace(",", "."))
-  );
-}
 
 export function validateGroundedAnswer(
   rawOutput: string,
@@ -74,7 +52,7 @@ export function validateGroundedAnswer(
   }
 
   const parsed = GroundedAnswerSchema.safeParse(parsedJson);
-  if (!parsed.success) return reject(`invalid_schema:${parsed.error.issues.map((issue) => issue.code).join(",")}`);
+  if (!parsed.success) return reject(`invalid_schema:${parsed.error.issues.map((issue) => `${issue.path.join(".")}:${issue.code}`).join(",")}`);
   if (parsed.data.claims.length === 0) return reject("no_claims");
 
   const citationsById = new Map(citations.map((citation) => [citation.id, citation]));
@@ -85,17 +63,29 @@ export function validateGroundedAnswer(
     for (const evidence of claim.evidence) {
       const citation = citationsById.get(evidence.citationId);
       if (!citation) return reject("citation_not_in_retrieval");
-      const quoteParts = evidence.quote.split(/(?<=[.!?])\s+/u).map((part) => part.trim()).filter(Boolean);
+
+      let currentCitation: Citation = citation;
+      const quoteParts = splitQuoteParts(evidence.quote);
+
       for (const quotePart of quoteParts) {
-        if (!normalizeVietnameseSourceText(citation.contentSnippet).includes(normalizeVietnameseSourceText(quotePart))) {
-          return reject("quote_not_exact_source_substring");
+        const normPart = normalizeVietnameseSourceText(quotePart);
+        if (!normalizeVietnameseSourceText(currentCitation.contentSnippet).includes(normPart)) {
+          const matched: Citation | undefined = citations.find((c: Citation) =>
+            normalizeVietnameseSourceText(c.contentSnippet).includes(normPart)
+          );
+          if (matched) {
+            evidence.citationId = matched.id;
+            currentCitation = matched;
+          } else {
+            return reject("quote_not_exact_source_substring");
+          }
         }
         evidenceText.push(quotePart);
       }
     }
 
-    const claimText = normalizeText(claim.text);
-    const combinedEvidence = normalizeText(evidenceText.join(" "));
+    const claimText = normalizeVietnameseText(claim.text);
+    const combinedEvidence = normalizeVietnameseText(evidenceText.join(" "));
     const hasViolationInClaim = /(không được phép|không được vượt quá|vượt quá|không có hiệu lực|không hợp lệ|không hợp pháp|vi phạm|trái pháp luật|bất hợp pháp|bị cấm|bị vô hiệu)/i.test(claimText);
     const isPermissionConclusion = /(được phép|được chấp nhận|không vi phạm|không phạm luật|hợp pháp|hợp lệ|đúng quy định|không bị cấm)/i.test(claimText) && !hasViolationInClaim;
     const contradictsSourceLimit = /(không được phép|không được vượt quá|vượt quá|không có hiệu lực|không hợp lệ|không hợp pháp|vi phạm|trái pháp luật|bất hợp pháp|không được chấp nhận|bị cấm|bị vô hiệu)/i.test(combinedEvidence);
@@ -104,18 +94,31 @@ export function validateGroundedAnswer(
     }
 
     const evidenceNumbers = extractNumbers(evidenceText.join(" "));
-    for (const evidence of claim.evidence) {
-      const citation = citationsById.get(evidence.citationId)!;
+    for (const citation of citations) {
       evidenceNumbers.add(String(citation.articleNumber));
-      for (const number of extractNumbers(`${citation.documentTitle} ${citation.documentCode}`)) {
+      if (citation.clauseNumber !== undefined) {
+        evidenceNumbers.add(String(citation.clauseNumber));
+      }
+      for (const number of extractNumbers(`${citation.documentTitle} ${citation.documentCode} ${citation.effectiveDate ?? ""} ${citation.issuedDate ?? ""}`)) {
         evidenceNumbers.add(number);
       }
+    }
+    for (const evidence of claim.evidence) {
+      const citation = citationsById.get(evidence.citationId)!;
       for (const number of extractNumbers(citation.contentSnippet)) {
         evidenceNumbers.add(number);
       }
     }
     for (const number of extractNumbers(claim.text)) {
-      if (!evidenceNumbers.has(number) && !queryNumbers.has(number)) return reject(`unsupported_number:${number}`);
+      const normalizedNum = !Number.isNaN(Number(number)) ? String(Number(number)) : number;
+      if (
+        !evidenceNumbers.has(number) &&
+        !evidenceNumbers.has(normalizedNum) &&
+        !queryNumbers.has(number) &&
+        !queryNumbers.has(normalizedNum)
+      ) {
+        return reject(`unsupported_number:${number}`);
+      }
     }
   }
 

@@ -14,8 +14,8 @@ export function getAIProvider(): {
       baseURL: "https://openrouter.ai/api/v1",
     });
     return {
-      reasoningModel: openrouter("anthropic/claude-3.5-sonnet"),
-      fastModel: openrouter("anthropic/claude-3.5-haiku"),
+      reasoningModel: openrouter("openai/gpt-4o"),
+      fastModel: openrouter("openai/gpt-4o-mini"),
     };
   }
 

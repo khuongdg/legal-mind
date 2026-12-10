@@ -86,40 +86,40 @@ export const LegalDraftingView: React.FC = () => {
       setGeneratedDoc({
         documentTitle: currentTemplate?.title || "Đơn Khởi Kiện Đòi Nợ",
         category: "CIVIL_DISPUTE",
-        contentMarkdown: `**CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM**  
-**Độc lập - Tự do - Hạnh phúc**  
-***  
-*Hà Nội, ngày ${today.getDate()} tháng ${today.getMonth() + 1} năm ${today.getFullYear()}*
+        contentMarkdown: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+***
+Hà Nội, ngày ${today.getDate()} tháng ${today.getMonth() + 1} năm ${today.getFullYear()}
 
-# ĐƠN KHỞI KIỆN
-*(V/v: Tranh chấp hợp đồng vay tài sản)*
+ĐƠN KHỞI KIỆN
+(V/v: Tranh chấp hợp đồng vay tài sản)
 
-**Kính gửi:** **${formData.courtName}**
+Kính gửi: ${formData.courtName}
 
-**I. NGƯỜI KHỞI KIỆN:**  
-- Họ và tên: **${formData.plaintiffName}**  
-- Số CCCD: ${formData.plaintiffCccd}  
-- Địa chỉ: ${formData.plaintiffAddress}  
+I. NGƯỜI KHỞI KIỆN:
+- Họ và tên: ${formData.plaintiffName}
+- Số CCCD: ${formData.plaintiffCccd}
+- Địa chỉ: ${formData.plaintiffAddress}
 
-**II. NGƯỜI BỊ KIỆN:**  
-- Họ và tên: **${formData.defendantName}**  
-- Địa chỉ: ${formData.defendantAddress}  
+II. NGƯỜI BỊ KIỆN:
+- Họ và tên: ${formData.defendantName}
+- Địa chỉ: ${formData.defendantAddress}
 
-**III. NỘI DUNG SỰ VIỆC VÀ CĂN CỨ KHỞI KIỆN:**  
-Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số tiền gốc là: **${Number(formData.loanAmount).toLocaleString("vi-VN")} VNĐ**. Thời hạn cam kết hoàn trả là ngày ${formData.dueDate}. Đến nay người bị kiện vẫn trốn tránh không hoàn trả.
+III. NỘI DUNG SỰ VIỆC VÀ CĂN CỨ KHỞI KIỆN:
+Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số tiền gốc là: ${Number(formData.loanAmount).toLocaleString("vi-VN")} VNĐ. Thời hạn cam kết hoàn trả là ngày ${formData.dueDate}. Đến nay người bị kiện vẫn trốn tránh không hoàn trả.
 
-**Căn cứ pháp lý:** Điều 463, 466, 468 Bộ luật Dân sự 2015.
+Căn cứ pháp lý: Điều 463, 466, 468 Bộ luật Dân sự 2015.
 
-**IV. YÊU CẦU TÒA ÁN GIẢI QUYẾT:**  
-1. Buộc người bị kiện hoàn trả ngay số nợ gốc: **${Number(formData.loanAmount).toLocaleString("vi-VN")} VNĐ**.  
+IV. YÊU CẦU TÒA ÁN GIẢI QUYẾT:
+1. Buộc người bị kiện hoàn trả ngay số nợ gốc: ${Number(formData.loanAmount).toLocaleString("vi-VN")} VNĐ.
 2. Buộc trả lãi suất chậm trả theo quy định pháp luật.
 
-**NGƯỜI KHỞI KIỆN**  
-*(Ký và ghi rõ họ tên)*  
+NGƯỜI KHỞI KIỆN
+(Ký và ghi rõ họ tên)
 
 
 
-**${formData.plaintiffName}**`,
+${formData.plaintiffName}`,
         legalBasis: currentTemplate?.applicableLaws || [],
         instructionsForFiling: [
           "In văn bản ra giấy A4 thành 02 bản chính.",
@@ -147,14 +147,14 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6 py-4 px-2 sm:px-4">
       {/* Top Banner */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <PenTool className="h-5 w-5 text-amber-400" />
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-5 shadow-2xs">
+        <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <PenTool className="h-5 w-5 text-slate-700 dark:text-slate-300" />
           Hỗ Trợ Soạn Thảo Văn Bản & Đơn Từ Pháp Lý (Legal Drafting Wizard)
         </h2>
-        <p className="text-xs text-slate-400 mt-1">
+        <p className="text-xs text-slate-500 mt-1">
           Tự động áp dụng chuẩn thể thức văn bản hành chính Việt Nam (Nghị định 30/2020/NĐ-CP) và viện dẫn căn cứ pháp lý hiện hành.
         </p>
       </div>
@@ -164,12 +164,12 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
         {/* Left Form: Form fields */}
         <div className="lg:col-span-5 space-y-4">
           {/* Template picker */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-            <label className="text-xs font-bold text-slate-300">Chọn mẫu văn bản / đơn từ:</label>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-2xs">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Chọn mẫu văn bản / đơn từ:</label>
             <select
               value={selectedTemplateId}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-amber-400 focus:outline-none focus:border-amber-500"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-slate-400"
             >
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -177,17 +177,17 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               {currentTemplate?.description}
             </p>
           </div>
 
           {/* Form input wizard */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3 max-h-[460px] overflow-y-auto">
-            <div className="text-xs font-bold text-slate-300 mb-2">Điền thông tin vụ việc:</div>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 max-h-[460px] overflow-y-auto shadow-2xs">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Điền thông tin vụ việc:</div>
             {currentTemplate?.fields?.map((field) => (
               <div key={field.id} className="space-y-1">
-                <label className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 flex items-center gap-1">
                   <span>{field.label}</span>
                   {field.required && <span className="text-amber-500">*</span>}
                 </label>
@@ -196,14 +196,14 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
                     rows={3}
                     value={formData[field.id] || ""}
                     onChange={(e) => handleInputChange(field.id, e.target.value)}
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400"
                   />
                 ) : (
                   <input
                     type={field.type}
                     value={formData[field.id] || ""}
                     onChange={(e) => handleInputChange(field.id, e.target.value)}
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400"
                   />
                 )}
               </div>
@@ -213,7 +213,7 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
           <button
             onClick={handleGenerate}
             disabled={isLoading}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 py-3 text-xs font-bold text-slate-950 hover:brightness-110 disabled:opacity-50 transition-all shadow-lg"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-white py-3 text-xs font-bold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 disabled:opacity-50 transition-all shadow-xs"
           >
             <FileCheck className="h-4 w-4" />
             <span>Tự Động Sinh Văn Bản Chuẩn Thể Thức</span>
@@ -223,47 +223,47 @@ Vào ngày ${formData.loanDate}, tôi đã cho người bị kiện vay số ti�
         {/* Right Output: Preview document */}
         <div className="lg:col-span-7 space-y-4">
           {!generatedDoc ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-12 text-center h-[520px]">
-              <PenTool className="h-12 w-12 text-slate-700 mb-3" />
-              <h3 className="text-sm font-semibold text-slate-400">Xem trước văn bản</h3>
-              <p className="text-xs text-slate-600 mt-1 max-w-sm">
-                Điền thông tin vụ việc ở cột bên trái và nhấn "Tự Động Sinh Văn Bản" để xem kết quả format chuẩn Nghị định 30/2020/NĐ-CP.
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 p-12 text-center h-[520px]">
+              <PenTool className="h-12 w-12 text-slate-300 dark:text-slate-700 mb-3" />
+              <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-400">Xem trước văn bản</h3>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                Điền thông tin vụ việc ở cột bên trái và nhấn &ldquo;Tự Động Sinh Văn Bản&rdquo; để xem kết quả format chuẩn Nghị định 30/2020/NĐ-CP.
               </p>
             </div>
           ) : (
             <div className="space-y-4 animate-in fade-in duration-300">
               {/* Header actions */}
-              <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-emerald-400" />
+                  <ShieldCheck className="h-5 w-5 text-emerald-500" />
                   <div>
-                    <h4 className="text-xs font-bold text-white">{generatedDoc.documentTitle}</h4>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">{generatedDoc.documentTitle}</h4>
                     <span className="text-[10px] text-slate-400">Tạo lúc: {new Date(generatedDoc.generatedAt).toLocaleTimeString("vi-VN")}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white hover:border-amber-500/50"
+                    className="flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 transition-colors"
                   >
-                    {copied ? <CheckCircle className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied ? <CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
                     <span>{copied ? "Đã sao chép!" : "Sao chép"}</span>
                   </button>
                 </div>
               </div>
 
               {/* Document paper preview */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-6 shadow-2xl font-serif text-slate-200 text-xs leading-relaxed max-h-[460px] overflow-y-auto whitespace-pre-wrap">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm font-serif text-slate-800 dark:text-slate-200 text-xs leading-relaxed max-h-[460px] overflow-y-auto whitespace-pre-wrap">
                 {generatedDoc.contentMarkdown}
               </div>
 
               {/* Instructions Box */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 text-xs space-y-2">
-                <div className="font-bold text-amber-400 flex items-center gap-1.5">
-                  <BookOpen className="h-3.5 w-3.5" />
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 text-xs space-y-2">
+                <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <BookOpen className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
                   <span>Hướng dẫn nộp hồ sơ & Án phí:</span>
                 </div>
-                <ul className="space-y-1 text-slate-400 pl-4 list-disc">
+                <ul className="space-y-1 text-slate-600 dark:text-slate-400 pl-4 list-disc">
                   {generatedDoc.instructionsForFiling.map((ins, idx) => (
                     <li key={idx}>{ins}</li>
                   ))}

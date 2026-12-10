@@ -5,6 +5,7 @@ import { ragModule } from "./modules/rag";
 import { contractModule } from "./modules/contract";
 import { draftingModule } from "./modules/drafting";
 import { chatModule } from "./modules/chat";
+import { adminModule } from "./modules/admin";
 import { getServerEnv } from "@legal-mind/env";
 
 const env = getServerEnv();
@@ -13,7 +14,7 @@ export const app = new Elysia()
   .use(
     cors({
       origin: true,
-      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     })
   )
   .use(
@@ -38,7 +39,8 @@ export const app = new Elysia()
   .use(ragModule)
   .use(contractModule)
   .use(draftingModule)
-  .use(chatModule);
+  .use(chatModule)
+  .use(adminModule);
 
 app.listen(env.PORT, () => {
   console.log(`⚖️ Legal-Mind Backend API running at http://localhost:${env.PORT}`);
