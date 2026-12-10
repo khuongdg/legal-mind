@@ -18,10 +18,42 @@ import {
   togglePinChatSession,
 } from "./lib/chatHistory";
 
+const TAB_PATHS: Record<NavTab, string> = {
+  chat: "/",
+  contract: "/contract",
+  drafting: "/drafting",
+  history: "/history",
+  admin: "/admin",
+};
+
+function getTabFromPath(pathname: string): NavTab {
+  if (pathname.startsWith("/admin")) return "admin";
+  if (pathname.startsWith("/contract")) return "contract";
+  if (pathname.startsWith("/drafting")) return "drafting";
+  if (pathname.startsWith("/history")) return "history";
+  return "chat";
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
-    window.location.pathname.startsWith("/admin") ? "admin" : "chat"
+  const [activeTab, setActiveTabState] = useState<NavTab>(() =>
+    getTabFromPath(window.location.pathname)
   );
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+    const nextPath = TAB_PATHS[tab];
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, "", nextPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveTabState(getTabFromPath(window.location.pathname));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("legal_mind_theme");
     return (saved as "light" | "dark") || "light";
