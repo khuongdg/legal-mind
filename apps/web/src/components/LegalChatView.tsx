@@ -274,9 +274,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
       });
 
       if (!res.ok) {
-        const errorText = await res.text().catch(() => "");
-        console.error("API error status:", res.status, errorText);
-        throw new Error(`API error ${res.status}: ${errorText || "Máy chủ không phản hồi"}`);
+        throw new Error(`API error ${res.status}`);
       }
       const data = await res.json();
       if (controller.signal.aborted) return;
@@ -317,12 +315,10 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
       console.error("Lỗi khi kết nối API Chat:", err);
-      const errorMessage = err instanceof Error ? err.message : String(err);
-
       const assistantMsg: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: `⚠️ **Không thể kết nối đến máy chủ AI hoặc Cơ sở dữ liệu pháp luật.**\n\n- **Nguyên nhân kỹ thuật**: \`${errorMessage}\`\n- **Hướng dẫn kiểm tra và khắc phục**:\n  1. Khởi động PostgreSQL Docker container: \`docker compose up -d\`\n  2. Chạy Backend API: \`pnpm dev:api\` (hoặc kiểm tra log backend trên port 3001)\n  3. Nếu chưa nạp dữ liệu Bộ luật Dân sự, hãy chạy: \`pnpm rag:ingest\``,
+        content: "⚠️ Không thể kết nối đến máy chủ. Vui lòng thử lại sau.",
         citations: [],
         reasoningSteps: ["Lỗi kết nối API /api/chat; đã ghi nhận lỗi để người dùng kiểm tra dịch vụ."],
       };

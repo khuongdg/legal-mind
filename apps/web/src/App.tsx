@@ -161,7 +161,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-[100dvh] w-screen overflow-hidden bg-white text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans selection:bg-blue-200 selection:text-slate-900 dark:selection:bg-blue-400 dark:selection:text-slate-950">
+    <div className="flex h-[100dvh] w-screen overflow-hidden bg-white text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans">
       {/* Sidebar (Desktop + Mobile drawer) */}
       <Sidebar
         activeTab={activeTab}
