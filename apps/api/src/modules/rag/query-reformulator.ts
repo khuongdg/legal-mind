@@ -1,4 +1,5 @@
 import { getServerEnv } from "@legal-mind/env";
+import { stripVietnameseDiacritics } from "../../lib/text-normalization";
 
 export interface LayLegalMapping {
   patterns: RegExp[];
@@ -101,6 +102,15 @@ export const LAY_LEGAL_MAPPINGS: LayLegalMapping[] = [
     articleHints: [
       { documentHint: "dân sự", articleNumber: 468 },
     ],
+  },
+
+  // Điều kiện có hiệu lực của giao dịch dân sự (khác với các trường hợp vô hiệu cụ thể).
+  {
+    patterns: [
+      /(?:điều\s+kiện\s+(?:có\s+)?hiệu\s+lực\s+(?:của\s+)?giao\s+dịch\s+dân\s+sự)/i,
+    ],
+    legalQueries: ["điều kiện có hiệu lực của giao dịch dân sự"],
+    articleHints: [{ documentHint: "dân sự", articleNumber: 117 }],
   },
 
   // 6. Viết tay, không công chứng, vi phạm hình thức
@@ -370,6 +380,16 @@ Trả về duy nhất JSON đúng định dạng: {"queries": ["truy vấn pháp
   return [];
 }
 
+/** Match accented and unaccented Vietnamese using the same domain patterns. */
+export function matchesLayLegalMapping(message: string, mapping: LayLegalMapping): boolean {
+  const plainMessage = stripVietnameseDiacritics(message);
+  return mapping.patterns.some((pattern) => {
+    const decodedSource = pattern.source.replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    const plainPattern = new RegExp(stripVietnameseDiacritics(decodedSource), pattern.flags.replace(/[gy]/g, ""));
+    return plainPattern.test(plainMessage);
+  });
+}
+
 /**
  * Expand user query containing lay/everyday terminology into formal legal search queries.
  */
@@ -383,7 +403,7 @@ export async function expandLayQueryToLegalQueries(message: string): Promise<{
 
   // 1. Rule-based lexical mapping (zero latency, 100% deterministic)
   for (const mapping of LAY_LEGAL_MAPPINGS) {
-    const isMatched = mapping.patterns.some((pattern) => pattern.test(normMessage));
+    const isMatched = matchesLayLegalMapping(normMessage, mapping);
     if (isMatched) {
       matchedLegalQueries.push(...mapping.legalQueries);
       if (mapping.articleHints) {
@@ -394,7 +414,7 @@ export async function expandLayQueryToLegalQueries(message: string): Promise<{
 
   // 2. Always expand everyday speech with LLM unless user already cited a specific Điều X
   let llmQueries: string[] = [];
-  const hasExplicitArticle = /\bđiều\s+\d+/i.test(normMessage);
+  const hasExplicitArticle = /(?:^|[^\p{L}\p{N}])(?:điều|dieu)\s+\d+/iu.test(normMessage);
   if (!hasExplicitArticle && normMessage.split(/\s+/).length >= 2) {
     try {
       llmQueries = await callLlmForLegalReformulation(normMessage);
@@ -422,6 +442,37 @@ export async function expandLayQueryToLegalQueries(message: string): Promise<{
     queries: uniqueQueries,
     articleHints: matchedArticleHints,
   };
+}
+
+/**
+ * Nhận diện câu hỏi dạng liệt kê toàn bộ (vd: "Những tội danh có thể tử hình", "Các trường hợp nào...").
+ */
+export function isEnumerationQuery(query: string): boolean {
+  const norm = query.normalize("NFC").toLocaleLowerCase("vi").trim();
+  if (/(?:^|[^\p{L}\p{N}])(?:điều|dieu)\s+\d+/iu.test(norm)) return false;
+  return /(?:những|các)\s+(?:tội\s+danh|tội\s+phạm|tội|trường\s+hợp|hành\s+vi|đối\s+tượng|hình\s+phạt)|(?:tội\s+danh\s+nào|tội\s+nào|trường\s+hợp\s+nào|đối\s+tượng\s+nào)/i.test(
+    norm
+  );
+}
+
+/**
+ * Trích xuất cụm từ khóa cốt lõi từ câu hỏi liệt kê để truy vấn FTS toàn kho.
+ */
+export function extractEnumerationKeywordPhrase(query: string): string | null {
+  const cleaned = query
+    .normalize("NFC")
+    .toLocaleLowerCase("vi")
+    .replace(/[?!.,;:()"]/g, " ")
+    .replace(
+      /(?:^|(?<=[^\p{L}\p{N}]))(?:những|các|tội\s+danh|tội\s+phạm|tội|trường\s+hợp|hành\s+vi|đối\s+tượng|có\s+thể|nào|gì|bị|được|phải|là|xử\s+phạt|áp\s+dụng|hình\s+phạt|theo\s+luật|theo\s+quy\s+định|pháp\s+luật|hiện\s+nay|ở\s+việt\s+nam|việt\s+nam|bao\s+gồm)(?=$|[^\p{L}\p{N}])/giu,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 6 || cleaned.length < 4) return null;
+  return cleaned;
 }
 
 /**

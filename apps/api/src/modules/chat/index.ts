@@ -11,11 +11,15 @@ import {
 } from "./history";
 
 const chatService = new LegalChatService();
+// Short-lived cancellation markers also handle cancellation arriving before the chat request.
+const cancelledRequests = new Map<string, number>();
+const isCancelled = (id?: string) => Boolean(id && cancelledRequests.has(id));
 
 export const chatModule = new Elysia({ prefix: "/api/chat" })
   .post(
     "/",
-    async ({ body }) => {
+    async ({ body, set }) => {
+      if (isCancelled(body.requestId)) { set.status = 499; return { error: "Đã dừng yêu cầu" }; }
       const lastUserMessage = body.messages
         .filter((m) => m.role === "user")
         .pop()?.content || "";
@@ -26,10 +30,14 @@ export const chatModule = new Elysia({ prefix: "/api/chat" })
         scope: body.scope,
       });
 
-      if (lastUserMessage.trim()) {
+      if (isCancelled(body.requestId)) { set.status = 499; return { error: "Đã dừng yêu cầu" }; }
+
+      // Local sessions remain local so their earlier messages are never replaced by a partial server session.
+      if (lastUserMessage.trim() && !body.sessionId?.startsWith("local-")) {
         try {
           const persisted = await appendChatExchange({
             sessionId: body.sessionId,
+            isCancelled: () => isCancelled(body.requestId),
             scope: body.scope,
             userMessage: lastUserMessage,
             assistantReply: {
@@ -47,6 +55,7 @@ export const chatModule = new Elysia({ prefix: "/api/chat" })
             category: persisted.category,
           };
         } catch (err) {
+          if (isCancelled(body.requestId)) { set.status = 499; return { error: "Đã dừng yêu cầu" }; }
           console.warn("⚠️ Could not persist chat history to DB:", err instanceof Error ? err.message : err);
         }
       }
@@ -55,6 +64,7 @@ export const chatModule = new Elysia({ prefix: "/api/chat" })
     },
     {
       body: t.Object({
+        requestId: t.Optional(t.String()),
         sessionId: t.Optional(t.String()),
         messages: t.Array(
           t.Object({
@@ -66,6 +76,11 @@ export const chatModule = new Elysia({ prefix: "/api/chat" })
       }),
     }
   )
+  .post("/requests/:id/cancel", ({ params }) => {
+    cancelledRequests.set(params.id, Date.now());
+    setTimeout(() => cancelledRequests.delete(params.id), 10 * 60 * 1000).unref?.();
+    return { ok: true };
+  })
   .get(
     "/sessions",
     async ({ query, set }) => {

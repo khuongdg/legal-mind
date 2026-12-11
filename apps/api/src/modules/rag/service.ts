@@ -2,7 +2,9 @@ import type { Citation, LegalSearchQuery } from "@legal-mind/legal-schemas";
 import { getDbPool, embeddingService } from "@legal-mind/db";
 import {
   expandLayQueryToLegalQueries,
+  extractEnumerationKeywordPhrase,
   extractStatutoryCrossReferences,
+  isEnumerationQuery,
 } from "./query-reformulator";
 import {
   matchDocumentsInText,
@@ -278,6 +280,10 @@ export class LegalRAGService {
         const explicitResults = await this.searchExplicitArticle(explicit, queryData);
         if (explicitResults.length > 0) {
           return explicitResults;
+        }
+        // User named a specific law not present in DB: do not fall back to unrelated laws
+        if (explicit.documentHint && !explicit.matchedDocumentIds?.length) {
+          return [];
         }
       }
 
@@ -617,13 +623,110 @@ export class LegalRAGService {
     return [...citations, ...newCitations];
   }
 
+  async searchEnumerationByPhrase(
+    phrase: string,
+    queryData: LegalSearchQuery,
+    limit = 25,
+    prioritizeCrimeTitles = false
+  ): Promise<Citation[]> {
+    const cleaned = phrase.trim();
+    if (!cleaned) return [];
+    try {
+      const pool = getDbPool();
+      const res = await pool.query(
+        `WITH matched_articles AS (
+          SELECT DISTINCT ON (c.document_id, c.article_number)
+            c.id,
+            c.document_id,
+            d.title as doc_title,
+            d.code_number,
+            d.document_type,
+            c.article_number,
+            c.article_title,
+            c.clause_number,
+            c.sort_order,
+            c.is_latest,
+            c.effective_from as chunk_effective_from,
+            c.amended_by_doc_code,
+            c.amendment_note,
+            c.amendment_action,
+            c.content,
+            d.status,
+            d.issued_date,
+            d.effective_date,
+            d.official_source_url,
+            amd.issued_date as amended_issued_date,
+            amd.effective_date as amended_effective_date,
+            amd.official_source_url as amended_official_url
+          FROM legal_chunks c
+          JOIN legal_documents d ON c.document_id = d.id
+          LEFT JOIN LATERAL (
+            SELECT issued_date, effective_date, official_source_url
+            FROM legal_documents
+            WHERE code_number = c.amended_by_doc_code
+            LIMIT 1
+          ) amd ON TRUE
+          WHERE c.search_vector @@ phraseto_tsquery('simple', unaccent($1))
+            AND ($2::varchar[] IS NULL OR d.document_type = ANY($2::varchar[]))
+            AND ($3::varchar[] IS NULL OR d.status = ANY($3::varchar[]))
+            AND (
+              $5::varchar[] IS NULL
+              OR EXISTS (
+                SELECT 1 FROM legal_collection_documents lcd
+                WHERE lcd.document_id = d.id AND lcd.collection_id = ANY($5::varchar[])
+              )
+            )
+            AND (
+              NOT $4::boolean
+              OR (
+                c.is_latest = TRUE
+                AND (c.effective_from IS NULL OR c.effective_from <= CURRENT_DATE)
+                AND d.status = 'ACTIVE'
+                AND d.effective_date <= CURRENT_DATE
+              )
+            )
+          ORDER BY c.document_id, c.article_number ASC, c.sort_order DESC NULLS LAST
+        )
+        SELECT * FROM matched_articles
+        ORDER BY
+          CASE WHEN $7::boolean AND unaccent(coalesce(article_title, '')) ILIKE 'toi %' THEN 0 ELSE 1 END,
+          article_number ASC
+        LIMIT $6;`,
+        [
+          cleaned,
+          queryData.documentTypes?.length ? queryData.documentTypes : null,
+          queryData.statusFilter?.length ? queryData.statusFilter : null,
+          queryData.effectiveOnly ?? true,
+          queryData.collectionIds?.length ? queryData.collectionIds : null,
+          limit,
+          prioritizeCrimeTitles,
+        ]
+      );
+
+      if (res.rows.length === 0) return [];
+      return this.attachArticleIntros(res.rows.map((row) => mapRowToCitation(row, 0.9)));
+    } catch (err) {
+      console.warn("searchEnumerationByPhrase failed:", err);
+      return [];
+    }
+  }
+
   async searchWithReformulation(
     queryData: LegalSearchQuery
   ): Promise<{ citations: Citation[]; expandedQueries: string[] }> {
     const rawQuery = queryData.query.trim();
     if (!rawQuery) return { citations: [], expandedQueries: [] };
 
-    const { queries: expandedQueries, articleHints } = await expandLayQueryToLegalQueries(rawQuery);
+    const isEnumQuery = isEnumerationQuery(rawQuery);
+    const enumPhrase = isEnumQuery ? extractEnumerationKeywordPhrase(rawQuery) : null;
+    const prioritizeCrimeTitles = isEnumQuery && /(?:tội\s+danh|tội\s+nào|những\s+tội|các\s+tội)/i.test(rawQuery);
+
+    const [{ queries: expandedQueries, articleHints }, enumCitations] = await Promise.all([
+      expandLayQueryToLegalQueries(rawQuery),
+      enumPhrase
+        ? this.searchEnumerationByPhrase(enumPhrase, queryData, 25, prioritizeCrimeTitles)
+        : Promise.resolve([] as Citation[]),
+    ]);
 
     let citations: Citation[];
     if (expandedQueries.length > 1) {
@@ -672,16 +775,18 @@ export class LegalRAGService {
     // Resolve statutory cross-references
     citations = await this.resolveCrossReferences(citations, rawQuery, queryData.effectiveOnly ?? true);
 
-    // Deduplicate by citation id
+    // Deduplicate by citation id (prioritize enumeration matches when present)
+    const combinedCitations = enumCitations.length > 0 ? [...enumCitations, ...citations] : citations;
     const uniqueMap = new Map<string, Citation>();
-    for (const c of citations) {
+    for (const c of combinedCitations) {
       if (!uniqueMap.has(c.id)) {
         uniqueMap.set(c.id, c);
       }
     }
 
+    const maxResults = enumCitations.length > 0 ? 25 : Math.max(queryData.limit || 6, 8);
     return {
-      citations: Array.from(uniqueMap.values()).slice(0, Math.max(queryData.limit || 6, 8)),
+      citations: Array.from(uniqueMap.values()).slice(0, maxResults),
       expandedQueries,
     };
   }

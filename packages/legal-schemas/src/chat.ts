@@ -44,7 +44,7 @@ export const ScenarioLegalRuleSchema = z.object({
   documentTitle: z.string(),
   articleNumber: z.number(),
   articleTitle: z.string(),
-  clauseNumber: z.union([z.number(), z.string()]).optional(),
+  clauseNumber: z.union([z.number(), z.string()]).nullish(),
   keyPrinciple: z.string(),
   quote: z.string().optional(),
 });

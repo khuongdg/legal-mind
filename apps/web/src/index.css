@@ -23,3 +23,12 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.45);
 }
+
+/* Keep conversation scrolling available without a visible scrollbar. */
+.chat-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.chat-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}

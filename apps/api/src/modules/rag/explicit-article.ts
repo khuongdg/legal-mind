@@ -29,6 +29,8 @@ function extractCoreTitle(normalizedTitle: string): string {
     .replace(/\bnam\s+\d{4}\b/g, "")
     .replace(/\b\d{4}\b$/g, "")
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\s+viet nam$/g, "")
     .trim();
 }
 

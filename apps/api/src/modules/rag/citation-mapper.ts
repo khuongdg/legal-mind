@@ -19,20 +19,21 @@ export function hasLexicalSupport(query: string, citation: Citation): boolean {
     .split(/[^\p{L}\p{N}]+/u)
     .filter((term) => term.length > 0);
   const queryTerms = Array.from(
-    new Set(rawTokens.filter((term) => term.length > 2 && !QUERY_STOP_WORDS.has(term) && !/^\d+$/.test(term)))
+    new Set(rawTokens.filter((term) => term.length >= 2 && !QUERY_STOP_WORDS.has(term) && !/^\d+$/.test(term)))
   );
   const sourceText = normalizeForLexicalMatch(
     `${citation.articleTitle} ${citation.contentSnippet} ${citation.documentTitle}`
   );
   const sourceWords = new Set(sourceText.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 
-  // Strong signal: any 2-word phrase of non-stopwords from the query appears as whole words in the source
+  // For short queries (<= 8 tokens), 1 exact 2-word domain phrase is sufficient;
+  // for longer queries, require at least 2 distinct 2-word phrases or 3 distinct domain words.
+  const requiredBigrams = rawTokens.length <= 8 ? 1 : 2;
   const sourceNormalizedWords = sourceText.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const sourceBigramSet = new Set<string>();
   for (let i = 0; i < sourceNormalizedWords.length - 1; i++) {
     sourceBigramSet.add(`${sourceNormalizedWords[i]} ${sourceNormalizedWords[i + 1]}`);
   }
-  // Require at least 2 distinct 2-word domain phrases or 3 distinct domain words
   let matchedBigrams = 0;
   for (let i = 0; i < rawTokens.length - 1; i++) {
     const a = rawTokens[i];
@@ -40,7 +41,7 @@ export function hasLexicalSupport(query: string, citation: Citation): boolean {
     if (QUERY_STOP_WORDS.has(a) || QUERY_STOP_WORDS.has(b)) continue;
     if (a.length < 2 || b.length < 2 || /^\d+$/.test(a) || /^\d+$/.test(b)) continue;
     if (sourceBigramSet.has(`${a} ${b}`)) matchedBigrams++;
-    if (matchedBigrams >= 2) return true;
+    if (matchedBigrams >= requiredBigrams) return true;
   }
 
   let matchedTerms = 0;

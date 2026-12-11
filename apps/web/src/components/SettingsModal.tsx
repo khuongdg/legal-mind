@@ -3,6 +3,8 @@ import { X, Settings, ShieldCheck, Cpu, Sliders, Globe } from "lucide-react";
 
 interface SettingsModalProps {
   isOpen: boolean;
+  showReasoning: boolean;
+  onShowReasoningChange: (value: boolean) => void;
   onClose: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
@@ -10,19 +12,20 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  showReasoning,
+  onShowReasoningChange,
   onClose,
   theme,
   onToggleTheme,
 }) => {
   const [modelType, setModelType] = useState<"standard" | "pro">("pro");
-  const [autoReasoning, setAutoReasoning] = useState(true);
   const [jurisdiction, setJurisdiction] = useState("VN");
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xs animate-in fade-in">
-      <div className="relative w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-6 text-slate-800 dark:text-slate-100">
+      <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-6 text-slate-800 dark:text-slate-100">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
@@ -128,8 +131,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <input
               type="checkbox"
-              checked={autoReasoning}
-              onChange={(e) => setAutoReasoning(e.target.checked)}
+              aria-label="Hiển thị tiến trình lập luận IRAC"
+              checked={showReasoning}
+              onChange={(e) => onShowReasoningChange(e.target.checked)}
               className="h-4 w-4 rounded accent-slate-900 cursor-pointer"
             />
           </div>

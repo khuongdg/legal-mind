@@ -12,7 +12,7 @@ const GroundedClaimSchema = z.object({
   evidence: z.array(z.object({
     citationId: z.string().min(1),
     quote: z.string().trim().min(10).max(3000),
-  }).strict()).min(1).max(10),
+  }).strict()).min(1).max(30),
 }).strict();
 
 const GroundedAnswerSchema = z.object({
@@ -26,7 +26,8 @@ export function validateGroundedAnswer(
   rawOutput: string,
   query: string,
   citations: Citation[],
-  onReject?: (reason: string) => void
+  onReject?: (reason: string) => void,
+  sourceIds?: ReadonlyMap<string, string>
 ): GroundedClaim[] | null {
   const reject = (reason: string) => {
     onReject?.(reason);
@@ -59,8 +60,15 @@ export function validateGroundedAnswer(
   const queryNumbers = extractNumbers(query);
 
   for (const claim of parsed.data.claims) {
+    if (parsed.data.claims.length === 1 && /:\s*$/.test(claim.text.trim())) {
+      return reject("incomplete_colon_only_claim");
+    }
+    if (/(?:với một số điều kiện|theo một số quy định|một số trường hợp cụ thể|các điểm liên quan)/i.test(claim.text)) {
+      return reject("vague_placeholder_summary");
+    }
     const evidenceText: string[] = [];
     for (const evidence of claim.evidence) {
+      evidence.citationId = sourceIds?.get(evidence.citationId) ?? evidence.citationId;
       const citation = citationsById.get(evidence.citationId);
       if (!citation) return reject("citation_not_in_retrieval");
 
@@ -99,7 +107,7 @@ export function validateGroundedAnswer(
       if (citation.clauseNumber !== undefined) {
         evidenceNumbers.add(String(citation.clauseNumber));
       }
-      for (const number of extractNumbers(`${citation.documentTitle} ${citation.documentCode} ${citation.effectiveDate ?? ""} ${citation.issuedDate ?? ""}`)) {
+      for (const number of extractNumbers(`${citation.documentTitle} ${citation.documentCode} ${citation.articleTitle} ${citation.effectiveDate ?? ""} ${citation.issuedDate ?? ""}`)) {
         evidenceNumbers.add(number);
       }
     }

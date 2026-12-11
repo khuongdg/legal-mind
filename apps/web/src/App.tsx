@@ -62,6 +62,11 @@ export function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [showReasoning, setShowReasoning] = useState(() => localStorage.getItem("legal_mind_show_reasoning") !== "false");
+
+  useEffect(() => {
+    localStorage.setItem("legal_mind_show_reasoning", String(showReasoning));
+  }, [showReasoning]);
 
   const [resetChatTrigger, setResetChatTrigger] = useState(0);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string | undefined>(undefined);
@@ -156,7 +161,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-slate-950">
+    <div className="flex h-[100dvh] w-screen overflow-hidden bg-white text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans selection:bg-blue-200 selection:text-slate-900 dark:selection:bg-blue-400 dark:selection:text-slate-950">
       {/* Sidebar (Desktop + Mobile drawer) */}
       <Sidebar
         activeTab={activeTab}
@@ -192,6 +197,7 @@ export function App() {
         <main className="flex-1 overflow-y-auto relative bg-white dark:bg-slate-950 flex flex-col">
           {activeTab === "chat" && (
             <LegalChatView
+              showReasoning={showReasoning}
               sessionId={activeSessionId}
               onSessionChange={setActiveSessionId}
               onHistoryUpdated={refreshSessions}
@@ -235,6 +241,8 @@ export function App() {
       {/* Settings Modal */}
       <SettingsModal
         isOpen={isSettingsOpen}
+        showReasoning={showReasoning}
+        onShowReasoningChange={setShowReasoning}
         onClose={() => setIsSettingsOpen(false)}
         theme={theme}
         onToggleTheme={handleToggleTheme}

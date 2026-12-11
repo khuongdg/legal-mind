@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Maximize2,
   Minimize2,
+  // Square, // Restore with the stop button when cancellation is fully implemented.
 } from "lucide-react";
 import type { Citation, ScenarioAnalysisResult } from "@legal-mind/legal-schemas";
 import { CitationDrawer } from "./CitationDrawer";
@@ -39,6 +40,7 @@ interface Message {
 }
 
 interface LegalChatViewProps {
+  showReasoning?: boolean;
   sessionId?: string | null;
   onSessionChange?: (sessionId: string) => void;
   onHistoryUpdated?: () => void;
@@ -58,6 +60,7 @@ const SCOPES = [
 ];
 
 export const LegalChatView: React.FC<LegalChatViewProps> = ({
+  showReasoning = true,
   sessionId = null,
   onSessionChange,
   onHistoryUpdated,
@@ -68,9 +71,11 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  // const [wasStopped, setWasStopped] = useState(false); // Stop-button feedback, reserved for later.
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
+  const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
   const [selectedScope, setSelectedScope] = useState("Pháp luật Việt Nam");
   const [showScopeDropdown, setShowScopeDropdown] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -85,6 +90,25 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   const prevPillTopRef = useRef<number | null>(null);
   const activeSessionIdRef = useRef<string | null>(sessionId);
   const justCreatedSessionIdRef = useRef<string | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef<string | null>(null);
+
+  const viewVersionRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  // Stop-button cancellation is reserved for a future implementation.
+  // const stopRequest = () => { ... };
+  const detachPendingRequest = () => {
+    viewVersionRef.current += 1;
+    requestRef.current = null;
+    requestIdRef.current = null;
+    setIsLoading(false);
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; viewVersionRef.current += 1; };
+  }, []);
 
   useEffect(() => {
     const el = chatTextareaRef.current;
@@ -104,13 +128,19 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
 
   // Sync sessionId changes and load saved conversation
   useEffect(() => {
+    if (activeSessionIdRef.current !== (sessionId ?? null) && justCreatedSessionIdRef.current !== sessionId) {
+      detachPendingRequest();
+    }
     activeSessionIdRef.current = sessionId ?? null;
+    // setWasStopped(false);
 
     if (!sessionId) {
+      setIsLoadingSession(false);
       return;
     }
 
     if (justCreatedSessionIdRef.current === sessionId) {
+      setIsLoadingSession(false);
       justCreatedSessionIdRef.current = null;
       return;
     }
@@ -151,9 +181,12 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   // If resetChatTrigger changes, reset messages back to empty (welcome view)
   useEffect(() => {
     if (resetChatTrigger > 0) {
+      detachPendingRequest();
+      setIsLoadingSession(false);
       activeSessionIdRef.current = null;
       justCreatedSessionIdRef.current = null;
       setMessages([]);
+      // setWasStopped(false);
       setInput("");
     }
   }, [resetChatTrigger]);
@@ -161,7 +194,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   // Handle external initial prompt if passed
   useEffect(() => {
     if (initialPrompt) {
-      handleSend(initialPrompt);
+      handleSend(initialPrompt, true);
       if (onClearInitialPrompt) onClearInitialPrompt();
     }
   }, [initialPrompt]);
@@ -201,9 +234,17 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
     setExpandedReasoning((prev) => ({ ...prev, [msgId]: !prev[msgId] }));
   };
 
-  const handleSend = async (questionText?: string) => {
-    const textToSend = questionText || input;
-    if (!textToSend.trim() || isLoading) return;
+  const handleSend = async (questionText?: string, startFresh = false) => {
+    const textToSend = (questionText ?? input).trim();
+    if (!textToSend || requestRef.current) return;
+    const controller = new AbortController();
+    const viewVersion = viewVersionRef.current;
+    const requestSessionId = startFresh ? null : activeSessionIdRef.current;
+    const isCurrentView = () => mountedRef.current && viewVersionRef.current === viewVersion;
+    requestRef.current = controller;
+    const requestId = crypto.randomUUID();
+    requestIdRef.current = requestId;
+    // setWasStopped(false);
 
     if (messages.length === 0 && pillRef.current) {
       prevPillTopRef.current = pillRef.current.getBoundingClientRect().top;
@@ -215,17 +256,19 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
       content: textToSend,
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => startFresh ? [userMsg] : [...prev, userMsg]);
     setInput("");
     setIsLoading(true);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sessionId: activeSessionIdRef.current ?? undefined,
-          messages: [...messages, userMsg].map((m) => ({ role: m.role, content: m.content })),
+          requestId,
+          sessionId: requestSessionId ?? undefined,
+          messages: [...(startFresh ? [] : messages), userMsg].map((m) => ({ role: m.role, content: m.content })),
           scope: selectedScope,
         }),
       });
@@ -236,6 +279,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
         throw new Error(`API error ${res.status}: ${errorText || "Máy chủ không phản hồi"}`);
       }
       const data = await res.json();
+      if (controller.signal.aborted) return;
 
       const assistantMsg: Message = {
         id: (Date.now() + 1).toString(),
@@ -246,10 +290,10 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
         scenarioResult: data.scenarioResult,
       };
 
-      setMessages((prev) => [...prev, assistantMsg]);
+      if (isCurrentView()) setMessages((prev) => [...prev, assistantMsg]);
 
       const resolvedId = persistExchangeLocally({
-        previousSessionId: activeSessionIdRef.current,
+        previousSessionId: requestSessionId,
         resolvedSessionId: data.sessionId,
         sessionTitle: data.sessionTitle,
         category: data.category,
@@ -264,13 +308,14 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
         },
       });
 
-      if (resolvedId !== activeSessionIdRef.current) {
+      if (isCurrentView() && resolvedId !== activeSessionIdRef.current) {
         activeSessionIdRef.current = resolvedId;
         justCreatedSessionIdRef.current = resolvedId;
         onSessionChange?.(resolvedId);
       }
       onHistoryUpdated?.();
     } catch (err: unknown) {
+      if (controller.signal.aborted) return;
       console.error("Lỗi khi kết nối API Chat:", err);
       const errorMessage = err instanceof Error ? err.message : String(err);
 
@@ -282,10 +327,10 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
         reasoningSteps: ["Lỗi kết nối API /api/chat; đã ghi nhận lỗi để người dùng kiểm tra dịch vụ."],
       };
 
-      setMessages((prev) => [...prev, assistantMsg]);
+      if (isCurrentView()) setMessages((prev) => [...prev, assistantMsg]);
 
       const resolvedId = persistExchangeLocally({
-        previousSessionId: activeSessionIdRef.current,
+        previousSessionId: requestSessionId,
         scope: selectedScope,
         userMessage: { id: userMsg.id, content: userMsg.content },
         assistantMessage: {
@@ -295,14 +340,18 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
           reasoningSteps: assistantMsg.reasoningSteps,
         },
       });
-      if (resolvedId !== activeSessionIdRef.current) {
+      if (isCurrentView() && resolvedId !== activeSessionIdRef.current) {
         activeSessionIdRef.current = resolvedId;
         justCreatedSessionIdRef.current = resolvedId;
         onSessionChange?.(resolvedId);
       }
       onHistoryUpdated?.();
     } finally {
-      setIsLoading(false);
+      if (isCurrentView() && requestRef.current === controller) {
+        requestRef.current = null;
+        requestIdRef.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -324,19 +373,19 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   const renderChatPill = () => (
     <div
       ref={pillRef}
-      className={`pointer-events-auto w-full rounded-[28px] border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_8px_30px_rgba(15,23,42,0.08)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.45)] hover:border-slate-300 dark:hover:border-slate-700 focus-within:border-slate-300 dark:focus-within:border-slate-600 transition-colors ${
-        isExpandedLayout ? "px-3 sm:px-3.5 pt-2.5 pb-2" : "px-2 sm:px-2.5 py-2"
+      className={`pointer-events-auto w-full rounded-[28px] border border-[#d7e2dd] dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_8px_30px_rgba(15,23,42,0.08)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.45)] hover:border-slate-300 dark:hover:border-slate-700 focus-within:border-[#69938b] dark:focus-within:border-slate-600 transition-colors ${
+        isExpandedLayout ? "px-3 sm:px-3.5 pt-2.5 pb-2" : "px-3 pt-2 pb-1.5 sm:px-2.5 sm:py-2"
       }`}
     >
       <div
         className={`flex flex-wrap ${
-          isExpandedLayout ? "items-end gap-x-1.5 gap-y-2" : "items-center gap-1 sm:gap-1.5"
+          isExpandedLayout ? "items-end gap-x-1.5 gap-y-2" : "items-center gap-x-1 gap-y-1 sm:gap-1.5"
         }`}
       >
         <button
           type="button"
           onClick={() => alert("Hỗ trợ đính kèm file hợp đồng, đơn từ (.pdf, .docx, .txt)")}
-          className={`${isExpandedLayout ? "order-2" : "order-1"} flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`}
+          className={`${isExpandedLayout ? "order-2" : "order-2 sm:order-1"} flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`}
           title="Đính kèm văn bản"
         >
           <Plus className="h-5 w-5" />
@@ -346,7 +395,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
           className={
             isExpandedLayout
               ? "order-1 basis-full w-full flex items-start gap-2 px-1 pt-0.5"
-              : "order-2 flex-1 min-w-0 flex items-center"
+              : "order-1 basis-full w-full flex items-center sm:order-2 sm:basis-auto sm:w-auto sm:flex-1 min-w-0"
           }
         >
           <textarea
@@ -381,14 +430,14 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
           )}
         </div>
 
-        <div className={`order-3 flex items-center gap-0.5 sm:gap-1 shrink-0 ${isExpandedLayout ? "ml-auto" : ""}`}>
+        <div className={`order-3 flex items-center gap-0.5 sm:gap-1 shrink-0 ${isExpandedLayout ? "ml-auto" : "ml-auto sm:ml-0"}`}>
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowScopeDropdown(!showScopeDropdown)}
               className="flex items-center gap-1 h-9 px-2 sm:px-2.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
-              <span className="truncate max-w-[84px] sm:max-w-[155px]">{selectedScope}</span>
+              <span className="truncate max-w-[160px] sm:max-w-[155px]">{selectedScope}</span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             </button>
 
@@ -419,20 +468,36 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
             )}
           </div>
 
+          {/* Stop button reserved until cancellation is fully implemented.
+          {isLoading ? (
+            <button
+              type="button"
+              onClick={stopRequest}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#173c46] text-white hover:bg-[#245762] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a77b3b]"
+              title="Dừng tạo câu trả lời"
+              aria-label="Dừng tạo câu trả lời"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
+          ) : null} */}
           {input.trim() ? (
             <button
               type="button"
               onClick={() => handleSend()}
               disabled={isLoading}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs transition-all active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#245762] hover:bg-[#e8f1ef] dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#69938b]"
               title="Gửi câu hỏi"
             >
-              <ArrowUp className="h-4.5 w-4.5 stroke-[2.5]" />
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6">
+                <defs><linearGradient id="send-gradient" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#235b62" /><stop offset="1" stopColor="#73a99a" /></linearGradient></defs>
+                <path fill="url(#send-gradient)" d="M21.5 3.3c.35-.73-.4-1.48-1.13-1.13L2.9 10.4c-.86.4-.76 1.66.15 1.92l6.65 1.9 1.9 6.65c.26.91 1.52 1.01 1.92.15L21.5 3.3ZM10.8 13.2l6.05-6.05-4.7 7.4-.82 2.7-.9-3.15-3.15-.9 2.7-.82.82.82Z" />
+              </svg>
             </button>
           ) : (
             <button
               type="button"
               onClick={handleVoiceRecordToggle}
+              disabled={isLoading}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
                 isRecording
                   ? "text-rose-500 bg-rose-50 dark:bg-rose-950/40 animate-pulse"
@@ -449,7 +514,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
   );
 
   return (
-    <div className="relative flex flex-col h-full w-full overflow-hidden bg-white dark:bg-slate-950">
+    <div className="relative flex flex-col h-full w-full overflow-hidden bg-[#fbfaf7] dark:bg-slate-950">
       {isLoadingSession ? (
         <div className="flex-1 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
@@ -459,14 +524,14 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
         </div>
       ) : !hasMessages ? (
         /* WELCOME VIEW: normal scrollable flex flow so nothing ever overlaps on mobile/small viewports */
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:py-8 flex flex-col justify-between items-center max-w-4xl mx-auto w-full">
-          <div className="w-full max-w-3xl flex-1 flex flex-col items-center justify-center my-auto py-4 gap-6 sm:gap-7">
+        <div className="flex-1 overflow-y-auto px-4 py-5 sm:py-8 flex flex-col justify-between items-center max-w-4xl mx-auto w-full">
+          <div className="w-full max-w-3xl flex-1 flex flex-col items-center justify-center my-auto py-3 gap-4 sm:gap-7">
             {/* Hero */}
             <div className="flex flex-col items-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs mb-4 sm:mb-5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e8f1ef] dark:bg-slate-900 border border-[#d4e3dc] dark:border-slate-800 text-[#245762] dark:text-slate-300 shadow-2xs mb-3 sm:mb-5">
                 <Sparkles className="h-6 w-6" />
               </div>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white text-center">
+              <h1 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white text-center">
                 Chào mừng bạn đến với Legal Mind
               </h1>
             </div>
@@ -484,7 +549,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSend("Nghỉ việc cần báo trước bao nhiêu ngày?")}
-                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f9fafb] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between min-h-[96px] sm:h-28"
+                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f5f4ee] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between gap-2 sm:gap-0 min-h-0 sm:min-h-[96px] sm:h-28"
                 >
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
                     <Briefcase className="h-3.5 w-3.5" />
@@ -493,7 +558,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                   <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug line-clamp-2">
                     Nghỉ việc cần báo trước bao nhiêu ngày?
                   </div>
-                  <div className="flex justify-end w-full">
+                  <div className="hidden sm:flex justify-end w-full">
                     <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
                   </div>
                 </button>
@@ -502,7 +567,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSend("Cần lưu ý gì khi ký hợp đồng thuê nhà?")}
-                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f9fafb] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between min-h-[96px] sm:h-28"
+                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f5f4ee] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between gap-2 sm:gap-0 min-h-0 sm:min-h-[96px] sm:h-28"
                 >
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
                     <FileText className="h-3.5 w-3.5" />
@@ -511,7 +576,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                   <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug line-clamp-2">
                     Cần lưu ý gì khi ký hợp đồng thuê nhà?
                   </div>
-                  <div className="flex justify-end w-full">
+                  <div className="hidden sm:flex justify-end w-full">
                     <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
                   </div>
                 </button>
@@ -520,7 +585,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSend("Thành lập công ty TNHH cần những giấy tờ gì?")}
-                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f9fafb] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between min-h-[96px] sm:h-28"
+                  className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[#f5f4ee] dark:bg-slate-900/60 p-4 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer group flex flex-col justify-between gap-2 sm:gap-0 min-h-0 sm:min-h-[96px] sm:h-28"
                 >
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
                     <Building2 className="h-3.5 w-3.5" />
@@ -529,7 +594,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                   <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug line-clamp-2">
                     Thành lập công ty TNHH cần những giấy tờ gì?
                   </div>
-                  <div className="flex justify-end w-full">
+                  <div className="hidden sm:flex justify-end w-full">
                     <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
                   </div>
                 </button>
@@ -538,7 +603,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
           </div>
 
           {/* Bottom Disclaimer */}
-          <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 text-center">
+          <div className="mt-6 flex max-w-full items-center justify-center gap-1 text-[clamp(7px,1.8vw,11px)] text-slate-400 dark:text-slate-500 whitespace-nowrap">
             <Shield className="h-3.5 w-3.5 shrink-0" />
             <span>Legal Mind hỗ trợ tra cứu thông tin, không thay thế ý kiến tư vấn pháp lý chuyên nghiệp.</span>
           </div>
@@ -553,7 +618,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
               const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
               setShowScrollToBottom(distanceFromBottom > 120);
             }}
-            className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 space-y-6 max-w-4xl mx-auto w-full animate-in fade-in duration-300"
+            className="chat-scrollbar-hidden flex-1 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-5 space-y-5 sm:space-y-6 max-w-4xl mx-auto w-full animate-in fade-in duration-300"
           >
             {messages.map((m) => (
               <div
@@ -567,7 +632,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-bold text-xs ${
                     m.role === "user"
                       ? "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                      : "bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-2xs"
+                      : "bg-[#173c46] dark:bg-white text-white dark:text-slate-950 shadow-2xs"
                   }`}
                 >
                   {m.role === "user" ? (
@@ -579,14 +644,14 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
 
                 {/* Content Bubble */}
                 <div
-                  className={`max-w-[85%] rounded-2xl p-4 sm:p-5 text-sm leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl text-sm leading-relaxed ${
                     m.role === "user"
-                      ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium ml-auto"
-                      : "bg-[#fcfcfd] dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 text-slate-800 dark:text-slate-200 shadow-2xs"
+                      ? "px-4 py-2.5 sm:px-5 bg-[#e8f1ef] dark:bg-slate-800 text-[#173c46] dark:text-slate-100 font-medium ml-auto"
+                      : "px-4 py-2.5 sm:px-5 bg-white dark:bg-slate-900/90 border border-[#e7e3da] dark:border-slate-800 text-slate-800 dark:text-slate-200 shadow-2xs"
                   }`}
                 >
                   {/* Reasoning steps collapsible */}
-                  {m.reasoningSteps && m.reasoningSteps.length > 0 && (
+                  {showReasoning && m.reasoningSteps && m.reasoningSteps.length > 0 && (
                     <div className="mb-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
                       <button
                         onClick={() => toggleReasoning(m.id)}
@@ -665,11 +730,19 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                   {/* Citation Badges */}
                   {m.citations && m.citations.length > 0 && (
                     <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800">
-                      <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
-                        <BookOpen className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
-                        Căn cứ pháp lý trích dẫn:
-                      </div>
-                      <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={Boolean(expandedCitations[m.id])}
+                        onClick={() => setExpandedCitations((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
+                        className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <BookOpen className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
+                          Căn cứ pháp lý trích dẫn ({m.citations.length})
+                        </span>
+                        {expandedCitations[m.id] ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+                      </button>
+                      {expandedCitations[m.id] && <div className="mt-2 flex flex-wrap gap-2">
                         {m.citations.map((c) => (
                           <button
                             key={c.id}
@@ -687,7 +760,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                             )}
                           </button>
                         ))}
-                      </div>
+                      </div>}
                     </div>
                   )}
                 </div>
@@ -700,11 +773,14 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
                 <span>Legal Mind đang đối chiếu dữ liệu quy phạm pháp luật...</span>
               </div>
             )}
+            {/* {wasStopped && !isLoading && (
+              <div role="status" className="pl-11 text-xs text-slate-500 dark:text-slate-400">Đã dừng tạo câu trả lời.</div>
+            )} */}
             <div ref={messagesEndRef} />
           </div>
 
           {/* Floating Gemini-style Bottom Input Bar */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 bg-gradient-to-t from-white via-white/95 to-transparent dark:from-slate-950 dark:via-slate-950/95 pt-8 pb-3">
+          <div className="pointer-events-none relative z-20 shrink-0 px-3 sm:px-4 bg-[#fbfaf7] dark:bg-slate-950 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="max-w-3xl mx-auto flex flex-col items-center">
               {showScrollToBottom && (
                 <button
@@ -719,7 +795,7 @@ export const LegalChatView: React.FC<LegalChatViewProps> = ({
 
               {renderChatPill()}
 
-              <div className="pointer-events-auto mt-1.5 text-center text-[10px] text-slate-400 dark:text-slate-500 flex items-center justify-center gap-1">
+              <div className="pointer-events-auto mt-1.5 max-w-full whitespace-nowrap text-[clamp(7px,1.8vw,10px)] text-slate-400 dark:text-slate-500 flex items-center justify-center gap-1">
                 <Shield className="h-3 w-3" />
                 <span>Legal Mind hỗ trợ tra cứu thông tin, không thay thế ý kiến tư vấn pháp lý chuyên nghiệp.</span>
               </div>

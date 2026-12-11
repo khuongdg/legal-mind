@@ -170,16 +170,13 @@ export function persistExchangeLocally(input: {
 }): string {
   const store = readLocalStore();
   const targetId =
-    input.resolvedSessionId ||
-    input.previousSessionId ||
+    (input.previousSessionId?.startsWith("local-") ? input.previousSessionId : input.resolvedSessionId) ||
     `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   const existing =
     (input.previousSessionId && store[input.previousSessionId]) || store[targetId];
 
-  if (input.previousSessionId && input.previousSessionId !== targetId && store[input.previousSessionId]) {
-    delete store[input.previousSessionId];
-  }
+  // Keep the server cache when a failed save creates a separate local continuation.
 
   const now = new Date().toISOString();
   const newUserRecord: ChatMessageRecord = {

@@ -85,7 +85,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="h-14 border-b border-slate-100 dark:border-slate-800/80 px-4 sm:px-6 flex items-center justify-between bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-30 select-none">
+      <header className="h-14 border-b border-slate-100 dark:border-slate-800/80 px-4 sm:px-6 flex items-center justify-between bg-[#fbfaf7]/90 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-30 select-none">
         {/* Left: Mobile hamburger or sidebar expand + Mode dropdown */}
         <div className="flex items-center gap-3">
           {/* Mobile hamburger */}

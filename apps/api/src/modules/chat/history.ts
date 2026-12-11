@@ -331,6 +331,7 @@ export async function clearAllChatSessions(): Promise<number> {
 export async function appendChatExchange(input: {
   sessionId?: string;
   scope?: string;
+  isCancelled?: () => boolean;
   userMessage: string;
   assistantReply: {
     replyText: string;
@@ -409,6 +410,7 @@ export async function appendChatExchange(input: {
       [resolvedSessionId, preview, scope, newCitationsCount]
     );
 
+    if (input.isCancelled?.()) throw new Error("Chat request cancelled");
     await client.query("COMMIT");
 
     return {

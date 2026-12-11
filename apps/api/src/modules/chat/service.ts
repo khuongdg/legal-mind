@@ -20,11 +20,13 @@ import {
   asksLegalComplianceQuestion,
   buildComplianceReply,
   buildEvidenceOnlyReply,
+  generateArticleLookupReply,
   generateGroundedClaims,
   renderGroundedClaims,
   type GroundedClaimGenerator,
 } from "./claim-generator";
 import { decomposeScenario } from "./scenario-decomposer";
+import { getSimpleReply } from "./simple-replies";
 import { generateIRACAnalysis } from "./irac-engine";
 
 export {
@@ -58,6 +60,11 @@ export class LegalChatService {
     reasoningSteps: string[];
     scenarioResult?: ScenarioAnalysisResult;
   }> {
+    const simpleReply = getSimpleReply(message);
+    if (simpleReply) {
+      return { replyText: simpleReply, citations: [], disclaimer: DISCLAIMER, reasoningSteps: [] };
+    }
+
     const knowledgeCoverageReply = answerKnowledgeCoverageQuestion(
       message,
       await ragService.getIndexedDocumentMetadata()
@@ -159,7 +166,11 @@ export class LegalChatService {
         ruleResolvedQuery = null;
       }
     }
-    const effectiveQuery = ruleResolvedQuery ?? llmStandaloneQuery ?? message;
+    const isLikelyFollowUp =
+      messages.length > 1 &&
+      (message.trim().split(/\s+/).length <= 6 ||
+        /(?:thì\s+sao|còn\s+|vậy\s+|trường\s+hợp\s+đó|như\s+trên|khoản\s+\d|điều\s+đó)/i.test(message));
+    const effectiveQuery = ruleResolvedQuery ?? (isLikelyFollowUp ? llmStandaloneQuery : undefined) ?? message;
     const collectionIds = await ragService.resolveCollectionIdsForScope(scope);
 
     const scenarioDecomposition = await decomposeScenario(effectiveQuery);
@@ -220,6 +231,26 @@ export class LegalChatService {
       const parsed = CitationSchema.safeParse(citation);
       if (!parsed.success || !citation.contentSnippet.trim()) {
         throw new Error(`Invalid legal citation returned by retrieval: ${citation.id}`);
+      }
+    }
+
+    const isPureArticleLookup =
+      hasExplicitArticleOrClauseLookup &&
+      !asksLegalComplianceQuestion(normalizeVietnameseText(effectiveQuery)) &&
+      this.claimGenerator === generateGroundedClaims;
+
+    if (isPureArticleLookup && citations.length > 0) {
+      const verbatimReply = await generateArticleLookupReply(effectiveQuery, citations);
+      if (verbatimReply) {
+        return {
+          replyText: verbatimReply,
+          citations,
+          disclaimer: DISCLAIMER,
+          reasoningSteps: [
+            "Nhận diện câu hỏi tra cứu đích danh Điều/Khoản; trích xuất nguyên văn đầy đủ từ cơ sở dữ liệu.",
+            `Đối chiếu ${citations.length} đoạn quy định nguyên văn và bổ sung phần giải thích ngắn gọn các điểm cần lưu ý.`,
+          ],
+        };
       }
     }
 
